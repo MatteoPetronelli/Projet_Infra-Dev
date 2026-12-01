@@ -11,3 +11,5 @@
 .git/
 **/*.csv
 **/*.parquet
+# needed by database/seed_db.py at startup
+!data_analysis/data/processed/dvf_clean.parquet

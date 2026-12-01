@@ -24,14 +24,16 @@
 
   let modaleOuverte = $state(false);
   let creationEnCours = $state(false);
-  let nouveauBien = $state({
+  // null (pas 0) pour que les champs démarrent vides et affichent leur placeholder
+  const bienVide = () => ({
     titre: '',
-    prix: 0,
-    surface: 0,
-    pieces: 0,
+    prix: null as number | null,
+    surface: null as number | null,
+    pieces: null as number | null,
     type_bien: 'Appartement',
     ville: ''
   });
+  let nouveauBien = $state(bienVide());
 
   let idASupprimer = $state<number | null>(null);
   
@@ -113,8 +115,7 @@
         fermerModale();
         afficherNotification('Annonce créée avec succès', 'success');
       } else {
-        const err = await res.json();
-        afficherNotification(err.detail || 'Erreur lors de la création', 'error');
+        afficherNotification(await messageErreur(res, 'Erreur lors de la création'), 'error');
       }
     } catch (err) {
       afficherNotification('Erreur de connexion au serveur', 'error');
@@ -134,8 +135,7 @@
         biens = biens.filter(b => b.id !== idASupprimer);
         afficherNotification('Annonce supprimée définitivement', 'success');
       } else {
-        const err = await res.json();
-        afficherNotification(err.detail || 'Erreur lors de la suppression', 'error');
+        afficherNotification(await messageErreur(res, 'Erreur lors de la suppression'), 'error');
       }
     } catch (err) {
       afficherNotification('Erreur de connexion au serveur', 'error');
@@ -146,7 +146,14 @@
 
   function fermerModale() {
     modaleOuverte = false;
-    nouveauBien = { titre: '', prix: 0, surface: 0, pieces: 0, type_bien: 'Appartement', ville: '' };
+    nouveauBien = bienVide();
+  }
+
+  // FastAPI renvoie detail en tableau pour les erreurs de validation (422)
+  async function messageErreur(res: Response, defaut: string) {
+    const err = await res.json().catch(() => ({}));
+    if (Array.isArray(err.detail)) return err.detail.map((d: { msg: string }) => d.msg).join(', ');
+    return err.detail || defaut;
   }
 
   function ouvrirModaleVente(bien: Bien) {
@@ -184,8 +191,7 @@
         afficherNotification(data.message, 'success');
         fermerModaleVente();
       } else {
-        const err = await res.json();
-        afficherNotification(err.detail || 'Action refusée', 'error');
+        afficherNotification(await messageErreur(res, 'Action refusée'), 'error');
       }
     } catch (error) {
       afficherNotification('Erreur de communication avec le serveur', 'error');
@@ -286,21 +292,49 @@
         <h3 class="font-black text-xl text-gray-900">Nouveau bien</h3>
         <button onclick={fermerModale} aria-label="Fermer" class="text-2xl">&times;</button>
       </div>
+      <p class="text-sm text-gray-500 -mt-4 mb-6">Tous les champs sont obligatoires. L'annonce sera visible immédiatement dans le catalogue.</p>
       <form onsubmit={ajouterBien} class="space-y-4">
-        <input type="text" bind:value={nouveauBien.titre} placeholder="Titre" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
-        <div class="grid grid-cols-2 gap-4">
-          <input type="text" bind:value={nouveauBien.ville} placeholder="Ville" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
-          <select bind:value={nouveauBien.type_bien} class="w-full bg-gray-50 p-4 rounded-xl border-none">
-            <option value="Appartement">Appartement</option>
-            <option value="Maison">Maison</option>
-          </select>
+        <div>
+          <label for="nb_titre" class="block text-xs font-bold text-gray-400 uppercase mb-2">Titre de l'annonce</label>
+          <input id="nb_titre" type="text" bind:value={nouveauBien.titre} placeholder="Ex : T3 lumineux avec balcon, centre-ville" maxlength="120" aria-describedby="nb_titre_aide" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
+          <p id="nb_titre_aide" class="text-xs text-gray-400 mt-1">Affiché en tête de la fiche du bien.</p>
         </div>
-        <div class="grid grid-cols-3 gap-2">
-            <input type="number" bind:value={nouveauBien.prix} placeholder="Prix (€)" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
-            <input type="number" bind:value={nouveauBien.surface} placeholder="Surface (m²)" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
-            <input type="number" bind:value={nouveauBien.pieces} placeholder="Nb Pièces" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="nb_ville" class="block text-xs font-bold text-gray-400 uppercase mb-2">Ville</label>
+            <input id="nb_ville" type="text" bind:value={nouveauBien.ville} placeholder="Ex : Annecy" autocomplete="address-level2" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
+          </div>
+          <div>
+            <label for="nb_type" class="block text-xs font-bold text-gray-400 uppercase mb-2">Type de bien</label>
+            <select id="nb_type" bind:value={nouveauBien.type_bien} class="w-full bg-gray-50 p-4 rounded-xl border-none">
+              <option value="Appartement">Appartement</option>
+              <option value="Maison">Maison</option>
+            </select>
+          </div>
         </div>
-        <button type="submit" class="w-full bg-blue-600 text-white p-4 rounded-xl font-bold">Valider</button>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label for="nb_prix" class="block text-xs font-bold text-gray-400 uppercase mb-2">Prix (€)</label>
+            <input id="nb_prix" type="number" min="1" step="1" inputmode="numeric" bind:value={nouveauBien.prix} placeholder="Ex : 250000" aria-describedby="nb_prix_aide" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
+            <p id="nb_prix_aide" class="text-xs text-gray-400 mt-1">Prix de mise en vente affiché aux clients.</p>
+          </div>
+          <div>
+            <label for="nb_surface" class="block text-xs font-bold text-gray-400 uppercase mb-2">Surface (m²)</label>
+            <input id="nb_surface" type="number" min="1" step="any" inputmode="decimal" bind:value={nouveauBien.surface} placeholder="Ex : 65" aria-describedby="nb_surface_aide" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
+            <p id="nb_surface_aide" class="text-xs text-gray-400 mt-1">Surface habitable.</p>
+          </div>
+          <div>
+            <label for="nb_pieces" class="block text-xs font-bold text-gray-400 uppercase mb-2">Pièces</label>
+            <input id="nb_pieces" type="number" min="1" step="1" inputmode="numeric" bind:value={nouveauBien.pieces} placeholder="Ex : 3" aria-describedby="nb_pieces_aide" class="w-full bg-gray-50 p-4 rounded-xl border-none" required />
+            <p id="nb_pieces_aide" class="text-xs text-gray-400 mt-1">Pièces principales, hors cuisine et salle de bain.</p>
+          </div>
+        </div>
+        <div class="flex gap-3 pt-2">
+          <button type="button" onclick={fermerModale} class="flex-1 px-4 py-4 rounded-xl font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 transition">Annuler</button>
+          <button type="submit" disabled={creationEnCours} class="flex-1 bg-blue-600 text-white p-4 rounded-xl font-bold hover:bg-blue-700 transition disabled:opacity-50">
+            {creationEnCours ? 'Publication...' : "Publier l'annonce"}
+          </button>
+        </div>
       </form>
     </div>
   </div>
@@ -319,10 +353,11 @@
         <div>
           <label for="prix_final" class="block text-xs font-black text-gray-400 uppercase mb-3">Prix final négocié (€)</label>
           <div class="relative">
-            <input id="prix_final" type="number" bind:value={prixVenteSaisi} class="w-full bg-gray-50 p-4 pl-12 rounded-xl border-none text-xl font-black text-gray-900 focus:ring-2 focus:ring-green-500 outline-none transition-all" required />
+            <input id="prix_final" type="number" min="1" step="1" inputmode="numeric" bind:value={prixVenteSaisi} placeholder="Ex : 245000" aria-describedby="prix_final_aide" class="w-full bg-gray-50 p-4 pl-12 rounded-xl border-none text-xl font-black text-gray-900 focus:ring-2 focus:ring-green-500 outline-none transition-all" required />
             <span class="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-black text-xl">€</span>
           </div>
-          <p class="text-xs text-gray-400 mt-2 text-right">Prix catalogue initial : {bienAVendre.prix.toLocaleString('fr-FR')} €</p>
+          <p id="prix_final_aide" class="text-xs text-gray-400 mt-2">Montant réellement signé avec l'acheteur. Pré-rempli avec le prix catalogue ({bienAVendre.prix.toLocaleString('fr-FR')} €) : modifiez-le si le prix a été négocié.</p>
+          <p class="text-xs font-bold text-amber-600 mt-2">Action définitive : le bien passera en « Vendu » et ne pourra plus être supprimé du catalogue.</p>
         </div>
         
         <div class="flex gap-3">

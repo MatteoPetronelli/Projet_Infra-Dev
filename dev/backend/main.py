@@ -10,7 +10,7 @@ from exceptions import AuthenticationError, ForbiddenError, YmmoException
 from core.logger import logger
 from dependencies import check_pole
 from datetime import datetime, date
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List
 from dotenv import load_dotenv
 from contextlib import asynccontextmanager
@@ -159,7 +159,7 @@ async def delete_bien(bien_id: int, current_user: dict = Depends(check_pole(["Di
         conn.close()
 
 class VenteBien(BaseModel):
-    prix_vente_final: float
+    prix_vente_final: float = Field(..., gt=0, description="Prix de vente final en euros")
 
 @app.post("/api/biens/{bien_id}/vendre", tags=["Catalogue"], summary="Conclure la vente d'un bien")
 async def vendre_bien(
